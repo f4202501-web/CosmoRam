@@ -1,0 +1,15 @@
+name: CosmoRam
+version: 1.0.0
+main: ru.cosmo.ram.CosmoRamPlugin
+api-version: '1.21'
+author: Cosmo-java-team
+description: Оптимизатор ОЗУ, очистка сущностей и Умный Рестарт от Cosmo
+commands:
+  ram:
+    description: Очистка памяти и статистика ОЗУ
+    permission: cosmoram.admin
+    usage: /ram
+permissions:
+  cosmoram.admin:
+    description: Доступ к управлению CosmoRam
+    default: op
