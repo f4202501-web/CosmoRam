@@ -1,0 +1,8 @@
+prefix: "&b&l[CosmoRam] &f"
+smart-restart:
+  enabled: true
+  warn-time: "03:59"
+  restart-time: "04:00"
+  delay-minutes: 5
+  warn-message: "&4&l[СЕРВЕР] &fПлановая перезагрузка для очистки памяти через &c1 минуту&f!"
+  delayed-message: "&e&l[УМНЫЙ РЕСТАРТ] &fПерезагрузка отложена на &c5 минут&f: игроки в бою, в полёте или сражаются с боссом!"
