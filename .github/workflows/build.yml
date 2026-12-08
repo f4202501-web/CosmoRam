@@ -1,5 +1,7 @@
 name: Build CosmoRam JAR
 on: [push]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -12,8 +14,9 @@ jobs:
           distribution: 'temurin'
       - name: Build with Maven
         run: mvn -B package --file pom.xml
-      - name: Upload JAR artifact
-        uses: actions/upload-artifact@v4
+      - name: Create Release with JAR
+        uses: softprops/action-gh-release@v2
         with:
-          name: CosmoRam-Plugin
-          path: target/*.jar
+          tag_name: v1.0.0
+          name: CosmoRam v1.0.0
+          files: target/*.jar
