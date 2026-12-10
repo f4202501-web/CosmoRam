@@ -1,5 +1,5 @@
 name: CosmoRam
-version: '1.1.0'
+version: '1.1.1'
 main: ru.cosmo.ram.CosmoRamPlugin
 api-version: '1.21'
 folia-supported: true
@@ -7,7 +7,7 @@ authors: [Fasd]
 description: Zero-GC Entity Cleaner & Memory Monitor Core for CosmoSuite (Paper/Folia)
 commands:
   ram:
-    description: Очистка мусора и мониторинг памяти
+    description: Clean server clutter and monitor JVM memory
     usage: /ram [clean|interval|reload]
     permission: cosmoram.admin
 permissions:
