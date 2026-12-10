@@ -1,15 +1,15 @@
 name: CosmoRam
-version: 1.0.0
+version: '1.1.0'
 main: ru.cosmo.ram.CosmoRamPlugin
 api-version: '1.21'
-author: Cosmo-java-team
-description: Оптимизатор ОЗУ, очистка сущностей и Умный Рестарт от Cosmo
+folia-supported: true
+authors: [Fasd]
+description: Zero-GC Entity Cleaner & Memory Monitor Core for CosmoSuite (Paper/Folia)
 commands:
   ram:
-    description: Очистка памяти и статистика ОЗУ
+    description: Очистка мусора и мониторинг памяти
+    usage: /ram [clean|interval|reload]
     permission: cosmoram.admin
-    usage: /ram
 permissions:
   cosmoram.admin:
-    description: Доступ к управлению CosmoRam
     default: op
