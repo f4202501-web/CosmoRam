@@ -29,7 +29,7 @@ public class CosmoRamPlugin extends JavaPlugin implements TabCompleter {
             getCommand("ram").setTabCompleter(this);
         }
         startAutoCleanTask();
-        getLogger().info("CosmoRam v1.1.0 (Zero-GC & Folia Ready) успешно загружен!");
+        getLogger().info("CosmoRam v1.1.1 (Zero-GC & Folia Ready) enabled!");
     }
 
     private void startAutoCleanTask() {
@@ -93,7 +93,7 @@ public class CosmoRamPlugin extends JavaPlugin implements TabCompleter {
     private void sendReport(CommandSender sender, int removed) {
         long usedMb = (Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) / 1048576L;
         long maxMb = Runtime.getRuntime().maxMemory() / 1048576L;
-        sender.sendMessage("§b§l[CosmoRam v1.1.0] §fОчищено мусора: §e" + removed + " §8| §7ОЗУ JVM: §a" + usedMb + "MB / " + maxMb + "MB");
+        sender.sendMessage("§b§l[CosmoRam v1.1.1] §fEntities swept: §e" + removed + " §8| §7JVM RAM: §a" + usedMb + "MB / " + maxMb + "MB");
     }
 
     @Override
@@ -103,7 +103,7 @@ public class CosmoRamPlugin extends JavaPlugin implements TabCompleter {
 
         if (args.length > 0 && args[0].equalsIgnoreCase("reload")) {
             reloadConfig();
-            sender.sendMessage("§b§l[CosmoRam] §fКонфигурация перезагружена!");
+            sender.sendMessage("§b§l[CosmoRam] §fConfiguration reloaded!");
             return true;
         }
 
@@ -112,9 +112,9 @@ public class CosmoRamPlugin extends JavaPlugin implements TabCompleter {
                 long mins = Math.max(0, Long.parseLong(args[1]));
                 getConfig().set("auto-clean-minutes", mins);
                 saveConfig();
-                sender.sendMessage("§b§l[CosmoRam] §fИнтервал автоочистки установлен на §e" + mins + " мин. §7(применится после перезапуска)");
+                sender.sendMessage("§b§l[CosmoRam] §fAuto-clean interval set to §e" + mins + " min. §7(applies after restart)");
             } catch (NumberFormatException e) {
-                sender.sendMessage("§cУкажите число минут (0 = отключить).");
+                sender.sendMessage("§cPlease enter a valid number of minutes (0 = disable).");
             }
             return true;
         }
