@@ -1,150 +1,133 @@
 package ru.cosmo.ram;
 
 import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
+import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
+import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.*;
-import org.bukkit.event.EventHandler;
-import org.bukkit.event.Listener;
-import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
-import java.time.LocalTime;
-import java.time.format.DateTimeFormatter;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
 
-public class CosmoRamPlugin extends JavaPlugin implements Listener {
+public class CosmoRamPlugin extends JavaPlugin implements TabCompleter {
 
-    private final DateTimeFormatter timeFormat = DateTimeFormatter.ofPattern("HH:mm");
-    private final Map<UUID, Long> lastCombat = new HashMap<>();
-    private String lastTriggeredMinute = "";
-    private LocalTime targetRestartTime = null;
-    private boolean warnSent = false;
+    private final Set<Material> protectedItems = EnumSet.of(
+            Material.NETHERITE_INGOT, Material.NETHERITE_SCRAP, Material.NETHERITE_BLOCK,
+            Material.DIAMOND, Material.DIAMOND_BLOCK, Material.ANCIENT_DEBRIS,
+            Material.ENCHANTED_GOLDEN_APPLE, Material.GOLDEN_APPLE, Material.TOTEM_OF_UNDYING,
+            Material.MACE, Material.TRIDENT, Material.ELYTRA, Material.BEACON,
+            Material.SHULKER_BOX, Material.ECHO_SHARD, Material.NETHER_STAR, Material.DRAGON_EGG
+    );
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
-        Bukkit.getPluginManager().registerEvents(this, this);
-        getLogger().info("CosmoRam v1.0 успешно запущен! Ядро памяти и Умный Рестарт активны.");
-
-        Bukkit.getScheduler().runTaskTimer(this, () -> {
-            if (!getConfig().getBoolean("smart-restart.enabled", true)) return;
-
-            LocalTime nowTime = LocalTime.now();
-            String nowStr = nowTime.format(timeFormat);
-            String cfgWarn = getConfig().getString("smart-restart.warn-time", "03:59");
-            String cfgRestart = getConfig().getString("smart-restart.restart-time", "04:00");
-
-            if (nowStr.equals(cfgWarn) && !warnSent && targetRestartTime == null) {
-                if (isCriticalSituation()) {
-                    int delay = getConfig().getInt("smart-restart.delay-minutes", 5);
-                    targetRestartTime = nowTime.plusMinutes(delay);
-                    Bukkit.broadcastMessage(color(getConfig().getString("smart-restart.delayed-message",
-                            "&e&l[УМНЫЙ РЕСТАРТ] &fПерезагрузка отложена: в мире идёт бой!")));
-                } else {
-                    warnSent = true;
-                    Bukkit.broadcastMessage(color(getConfig().getString("smart-restart.warn-message",
-                            "&4&l[СЕРВЕР] &fПлановая перезагрузка через &c1 минуту&f!")));
-                }
-            }
-
-            boolean isTimeToRestart = (targetRestartTime == null && nowStr.equals(cfgRestart))
-                    || (targetRestartTime != null && !nowTime.isBefore(targetRestartTime));
-
-            if (isTimeToRestart && !nowStr.equals(lastTriggeredMinute)) {
-                if (isCriticalSituation()) {
-                    int delay = getConfig().getInt("smart-restart.delay-minutes", 5);
-                    targetRestartTime = nowTime.plusMinutes(delay);
-                    warnSent = false;
-                    lastTriggeredMinute = nowStr;
-                    Bukkit.broadcastMessage(color(getConfig().getString("smart-restart.delayed-message",
-                            "&e&l[УМНЫЙ РЕСТАРТ] &fПерезагрузка отложена: в мире идёт бой!")));
-                    return;
-                }
-
-                lastTriggeredMinute = nowStr;
-                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "save-all");
-                Bukkit.getScheduler().runTaskLater(this, () ->
-                        Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "restart"), 40L);
-            }
-        }, 100L, 200L);
+        if (getCommand("ram") != null) {
+            getCommand("ram").setTabCompleter(this);
+        }
+        startAutoCleanTask();
+        getLogger().info("CosmoRam v1.1.0 (Zero-GC & Folia Ready) успешно загружен!");
     }
 
-    @EventHandler
-    public void onPlayerDamage(EntityDamageEvent event) {
-        if (event.getEntity() instanceof Player player) {
-            lastCombat.put(player.getUniqueId(), System.currentTimeMillis());
-        }
+    private void startAutoCleanTask() {
+        long minutes = getConfig().getLong("auto-clean-minutes", 10);
+        if (minutes <= 0) return;
+        long ticks = minutes * 60L * 20L;
+
+        Bukkit.getGlobalRegionScheduler().runAtFixedRate(this, task -> cleanEntitiesFoliaSafe(null), ticks, ticks);
     }
 
-    private boolean isCriticalSituation() {
-        if (Bukkit.getOnlinePlayers().isEmpty()) return false;
-
-        long now = System.currentTimeMillis();
-        for (Player p : Bukkit.getOnlinePlayers()) {
-            Long lastHit = lastCombat.get(p.getUniqueId());
-            if (lastHit != null && (now - lastHit) < 30000L) {
-                return true;
-            }
-            if (p.isGliding() || p.getFireTicks() > 0) {
-                return true;
-            }
-            for (Entity nearby : p.getNearbyEntities(60, 60, 60)) {
-                if (nearby instanceof EnderDragon || nearby instanceof Wither || nearby instanceof Warden) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    @Override
-    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-        if (!command.getName().equalsIgnoreCase("ram")) return false;
-        if (!sender.hasPermission("cosmoram.admin")) {
-            sender.sendMessage(color("&cУ вас нет прав на эту команду."));
-            return true;
-        }
-
-        Runtime rt = Runtime.getRuntime();
-        long beforeMb = (rt.totalMemory() - rt.freeMemory()) / 1048576L;
-        int removedEntities = 0;
+    public void cleanEntitiesFoliaSafe(CommandSender reporter) {
+        AtomicInteger removedCount = new AtomicInteger(0);
+        List<Entity> candidates = new ArrayList<>();
 
         for (World world : Bukkit.getWorlds()) {
             for (Entity entity : world.getEntities()) {
-                if (entity instanceof Item || entity instanceof Arrow || entity instanceof ExperienceOrb) {
-                    entity.remove();
-                    removedEntities++;
+                if (entity instanceof Item || entity instanceof AbstractArrow || entity instanceof ExperienceOrb) {
+                    candidates.add(entity);
                 }
             }
         }
 
-        System.gc();
+        if (candidates.isEmpty()) {
+            if (reporter != null) sendReport(reporter, 0);
+            return;
+        }
 
-        final int finalRemoved = removedEntities;
-        Bukkit.getScheduler().runTaskLater(this, () -> {
-            long afterMb = (rt.totalMemory() - rt.freeMemory()) / 1048576L;
-            long maxMb = rt.maxMemory() / 1048576L;
-            long savedMb = Math.max(0, beforeMb - afterMb);
-            double tps = Math.min(20.0, Bukkit.getTPS()[0]);
-            String prefix = color(getConfig().getString("prefix", "&b&l[CosmoRam] &f"));
+        AtomicInteger pending = new AtomicInteger(candidates.size());
 
-            sender.sendMessage(color("&8&m----------------------------------------"));
-            sender.sendMessage(prefix + color("&fОчистка памяти завершена!"));
-            sender.sendMessage(color("&7• Удалено мусора/стрел/сфер: &e" + finalRemoved));
-            sender.sendMessage(color("&7• Освобождено ОЗУ: &a+" + savedMb + " МБ"));
-            sender.sendMessage(color(String.format("&7• Занято Java: &e%d МБ &7/ &a%d МБ &8| &7TPS: &a%.1f", afterMb, maxMb, tps)));
-            sender.sendMessage(color("&8&m----------------------------------------"));
-        }, 10L);
+        for (Entity entity : candidates) {
+            entity.getScheduler().run(this, task -> {
+                try {
+                    if (entity.isValid()) {
+                        if (entity instanceof Item item) {
+                            Material type = item.getItemStack().getType();
+                            if (!protectedItems.contains(type) && !type.name().endsWith("SHULKER_BOX") && item.getTicksLived() > 200) {
+                                item.remove();
+                                removedCount.incrementAndGet();
+                            }
+                        } else if (entity instanceof AbstractArrow arrow && arrow.isInBlock()) {
+                            arrow.remove();
+                            removedCount.incrementAndGet();
+                        } else if (entity instanceof ExperienceOrb orb && orb.getTicksLived() > 600) {
+                            orb.remove();
+                            removedCount.incrementAndGet();
+                        }
+                    }
+                } finally {
+                    if (pending.decrementAndGet() == 0 && reporter != null) {
+                        sendReport(reporter, removedCount.get());
+                    }
+                }
+            }, () -> {
+                if (pending.decrementAndGet() == 0 && reporter != null) {
+                    sendReport(reporter, removedCount.get());
+                }
+            });
+        }
+    }
 
+    private void sendReport(CommandSender sender, int removed) {
+        long usedMb = (Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) / 1048576L;
+        long maxMb = Runtime.getRuntime().maxMemory() / 1048576L;
+        sender.sendMessage("§b§l[CosmoRam v1.1.0] §fОчищено мусора: §e" + removed + " §8| §7ОЗУ JVM: §a" + usedMb + "MB / " + maxMb + "MB");
+    }
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command cmd, String label, String[] args) {
+        if (!cmd.getName().equalsIgnoreCase("ram")) return false;
+        if (!sender.hasPermission("cosmoram.admin")) return true;
+
+        if (args.length > 0 && args[0].equalsIgnoreCase("reload")) {
+            reloadConfig();
+            sender.sendMessage("§b§l[CosmoRam] §fКонфигурация перезагружена!");
+            return true;
+        }
+
+        if (args.length >= 2 && args[0].equalsIgnoreCase("interval")) {
+            try {
+                long mins = Math.max(0, Long.parseLong(args[1]));
+                getConfig().set("auto-clean-minutes", mins);
+                saveConfig();
+                sender.sendMessage("§b§l[CosmoRam] §fИнтервал автоочистки установлен на §e" + mins + " мин. §7(применится после перезапуска)");
+            } catch (NumberFormatException e) {
+                sender.sendMessage("§cУкажите число минут (0 = отключить).");
+            }
+            return true;
+        }
+
+        cleanEntitiesFoliaSafe(sender);
         return true;
     }
 
-    public String color(String text) {
-        return ChatColor.translateAlternateColorCodes('&', text);
+    @Override
+    public List<String> onTabComplete(CommandSender sender, Command cmd, String alias, String[] args) {
+        if (!sender.hasPermission("cosmoram.admin")) return Collections.emptyList();
+        if (args.length == 1) return List.of("clean", "interval", "reload");
+        if (args.length == 2 && args[0].equalsIgnoreCase("interval")) return List.of("5", "10", "15", "30", "0");
+        return Collections.emptyList();
     }
 }
